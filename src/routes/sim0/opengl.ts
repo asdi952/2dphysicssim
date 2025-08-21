@@ -1,7 +1,8 @@
-import { buildErrorMessage } from "vite";
+import type { NumericRange } from "@sveltejs/kit";
 import { assert, ErrorAssert } from "./error";
 import { Canvas, canvas } from "./main";
 import { FixedList } from "./resource";
+import { render } from "svelte/server";
 
 
 // export async function load_opengl(){ 
@@ -139,6 +140,17 @@ export function createVertexColor(vertexlen:number, color:Color){
     return c
 }
 
+export function createElmIndex(elmlength:number):Uint16Array{
+    const elms = new Uint16Array(elmlength * 3)
+    for(let i=0; i<elmlength; i+=3){
+            const k = i/3
+            elms[i] = 0
+            elms[i+1] = k + 1 
+            elms[i+2] = k + 2
+    }
+    return elms
+}
+
 
 function createShader(gl: WebGL2RenderingContext, type:GLenum, source:string) {
     const shader = gl.createShader(type)!
@@ -165,151 +177,159 @@ function createProgram(gl: WebGL2RenderingContext, vertexShader:WebGLShader, fra
     return program;
 }
 export function getGlContext(){
-    if(!canvas.context){throw new ErrorAssert("Canvas webgl2 context is undefined")}
+    if(!canvas.context){throw ErrorAssert.create("Canvas webgl2 context is undefined")}
     return canvas.context
 }
 
 
-class ShaderBuilder{
-    program?:WebGLProgram
-
-    build():Shader{
-        if(this.program == undefined){throw new ErrorAssert("")}
-
-        const shader = new Shader(this.program)
-        return shader
+class ShaderShare{
+    vertattrloc:Map<string, number>
+    program: WebGLProgram
+    constructor(vertattrloc:Map<string, number>, program: WebGLProgram){
+        this.program = program
+        this.vertattrloc = vertattrloc
     }
 }
 
-class Shader{
-    program:WebGLProgram
-    
-    constructor(program:WebGLProgram){ this.program = program}
-}
-
-
-export class ShaderV0 extends ShaderBuilder{
-    vertshadersource = `
-        #version 300 es
+export class ShaderV0{
+    vertshadersource = `#version 300 es
         in vec2 v_position;
         in vec3 v_color;
         out vec3 f_color;
 
         void main() {
             gl_Position = vec4(v_position, 0.0, 1.0);
-            f_color = v_color
+            f_color = v_color;
         }
     `
-    fragshadersource = `
-        #version 300 es
+    fragshadersource = `#version 300 es
         precision mediump float;
 
         in vec3 f_color;
         out vec4 outColor;
 
         void main() {
-            outColor = vec4(1.0, 0, 0, 1.0); // Blue color
+            outColor = vec4(f_color, 1.0); // Blue color
         }
     `
 
-    constructor(gl: WebGL2RenderingContext){
-        super()
-        
-        const vertshader = createShader(gl, gl.VERTEX_SHADER, this.vertshadersource)
-        if( vertshader == null){throw new ErrorAssert("vertshader is null")}
+    share:ShaderShare
 
+    constructor(gl: WebGL2RenderingContext){
+        const vertshader = createShader(gl, gl.VERTEX_SHADER, this.vertshadersource)
+        if( !vertshader){throw ErrorAssert.create("vertshader is null")}
+        
         const fragshader = createShader(gl, gl.FRAGMENT_SHADER, this.fragshadersource)
-        if( fragshader == null){throw new ErrorAssert("fragshader is null")}
+        if( !fragshader){throw ErrorAssert.create("fragshader is null")}
         
         const program = createProgram(gl, vertshader, fragshader)
-        if(program == null){throw new ErrorAssert("vertshader is null")}
+        if(!program){ throw ErrorAssert.create("vertshader is null")}
 
         gl.deleteShader(vertshader)
         gl.deleteShader(fragshader)
         
-        this.program = program
+
+        const attrpos = gl.getAttribLocation(program, "v_position")
+        assert(attrpos != -1, "")
+
+        const attrcolor = gl.getAttribLocation(program, "v_color")
+        assert(attrcolor != -1, "")
+
+        const vertattrloc = new Map<string, number>
+        vertattrloc.set("position", attrpos)
+        vertattrloc.set("color", attrcolor)
+
+        this.share = new ShaderShare(vertattrloc, program)
     }
 }
 
 
+export class MeshV0{
+    vertpos:Float32Array
+    vertcolor:Float32Array
+    elmsindex:Uint16Array
 
-class Viewport{
-    // canvas: Canvas
-
-
-}
-
-
-export interface Mesh{
-    getvertpos():Float32Array
-    getvertcolor():Float32Array
-}
-
-
-
-
-export class RenderElementBuilder{
-    vao?: WebGLVertexArrayObject
-
-    build():RenderElement{
-        if(this.vao == undefined){throw new ErrorAssert("")}
-        const relm = new RenderElement(this.vao)
-        relm.draw = this.draw.bind(relm)
-        return relm
-    }
-    draw(gl:WebGL2RenderingContext){
-        throw new ErrorAssert("Fail to implement draw()")
+    constructor(vertpos:Float32Array, vertcolor:Float32Array, elmsindex:Uint16Array){
+        this.vertpos = vertpos
+        this.vertcolor = vertcolor
+        this.elmsindex = elmsindex
     }
 }
 
-export class RenderElement{
-    vao: WebGLVertexArrayObject
-
-    constructor(vao: WebGLVertexArrayObject){
-        this.vao = vao
-    }
-    draw(gl:WebGL2RenderingContext){
-        throw new ErrorAssert("Fail to implement draw()")
-    }
-
-}
-
-export class RenderElementV0 extends RenderElementBuilder{
-
+export class RenderElementShare{
     vbo_position:WebGLBuffer
     vbo_color:WebGLBuffer
-
     vbo_elm:WebGLBuffer
+    vao: WebGLVertexArrayObject
+    elemlength:number
 
-    constructor(gl: WebGL2RenderingContext, vertpos:Float32Array, vertcolor:Float32Array){
-        super()
+    constructor( vbo_position:WebGLBuffer, vbo_color:WebGLBuffer ,vbo_elm:WebGLBuffer, vao: WebGLVertexArrayObject, elemlength:number){
+        this.vbo_position = vbo_position;
+        this.vbo_color = vbo_color;
+        this.vbo_elm = vbo_elm;
+        this.vao = vao;
+        this.elemlength = elemlength;
+    }
+}
 
-        this.vao = gl.createVertexArray()
-        gl.bindVertexArray(this.vao)
+export function getShareRenderElement(renderElement:any){
+    const share = renderElement.share
+    console.log("share", share)
+    assert(share != undefined, "share does not exist ")
+    assert(share instanceof RenderElementShare, "share elemtn not of typew renderElementShare")
+    return share
+}
 
-        this.vbo_position = gl.createBuffer()
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo_position)
-        gl.bufferData(gl.ARRAY_BUFFER, vertpos, gl.STATIC_DRAW)
-
-        // gl.vertexAttribPointer( shaderV0.location.vertposition,2, gl.FLOAT, false, 0, 0);
-        // gl.enableVertexAttribArray(positionAttributeLocation);
-
-        this.vbo_color = gl.createBuffer()
-        gl.bindBuffer(gl.ARRAY_BUFFER,this.vbo_color)
-        gl.bufferData(gl.ARRAY_BUFFER, vertcolor, gl.STATIC_DRAW)
-
-        this.vbo_elm = gl.createBuffer()
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.vbo_elm)
-        // gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, ,gl.STATIC_DRAW)
-
-        gl.bindVertexArray(null)
-
+export class RenderElementV0{
+    
+    mesh:MeshV0
+    share?:RenderElementShare
+    constructor( mesh:MeshV0){
+        this.mesh = mesh
     }
 
-    draw(gl:WebGL2RenderingContext){
-
-        gl.bindVertexArray(this.vao)
-        gl.drawElements(gl.TRIANGLES,6, gl.UNSIGNED_SHORT,0)
+    init(gl: WebGL2RenderingContext, shader: ShaderShare) {
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+    
+        // --- Position buffer ---
+        const vbo_position = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo_position);
+        gl.bufferData(gl.ARRAY_BUFFER, this.mesh.vertpos, gl.STATIC_DRAW);
+    
+        const attrpos = shader.vertattrloc.get("position");
+        assert(attrpos !== undefined, "position attribute not found");
+        gl.vertexAttribPointer(attrpos as GLint, 2, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(attrpos as GLint);
+    
+        // --- Color buffer ---
+        const vbo_color = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo_color);
+        gl.bufferData(gl.ARRAY_BUFFER, this.mesh.vertcolor, gl.STATIC_DRAW);
+    
+        const attrcolor = shader.vertattrloc.get("color");
+        assert(attrcolor !== undefined, "color attribute not found");
+        gl.vertexAttribPointer(attrcolor as GLint, 3, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(attrcolor as GLint);
+    
+        // --- Element buffer ---
+        const vbo_elm = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, vbo_elm);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.mesh.elmsindex, gl.STATIC_DRAW);
+    
+        assert(this.mesh.elmsindex.length % 3 === 0, "elm must be triangles");
+        const elemlength = this.mesh.elmsindex.length / 3;
+    
+        gl.bindVertexArray(null);
+    
+        // ✅ store in your RenderElementShare
+        this.share = new RenderElementShare(
+            vbo_position,
+            vbo_color,
+            vbo_elm,
+            vao,
+            elemlength
+        );
     }
 }
 
@@ -319,15 +339,15 @@ enum ShaderObjectVertexAttribute{
 
 export class RenderShaderGroup{
     pengine: RenderEngine
-    renderElms:FixedList<RenderElement> = new FixedList()
-    shader: Shader
+    renderElms:FixedList<RenderElementShare> = new FixedList()
+    shader: ShaderShare
     
-    constructor(pengine: RenderEngine, shader:Shader){
+    constructor(pengine: RenderEngine, shader:ShaderShare){
         this.shader = shader
         this.pengine = pengine
     }
 
-    addelm(elm: RenderElement){
+    addelm(elm: RenderElementShare){
         this.renderElms.add(elm)
     }
     

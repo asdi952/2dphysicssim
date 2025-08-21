@@ -49,6 +49,10 @@ export class Signal{
 
 }
 
+export function delay(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
 export class Vec2{
     x:number
     y:number
