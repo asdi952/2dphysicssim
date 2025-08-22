@@ -5,7 +5,7 @@ import StackTrace, { type StackFrame }  from "stacktrace-js"
 
 
 export class ErrorAssert extends Error {
-    location?: Promise<StackFrame>
+    location?: Promise<StackFrame[]>
 
     constructor(msg: string, stackline:number) {
         super(msg);
@@ -15,19 +15,19 @@ export class ErrorAssert extends Error {
 
         this.location = (async ()=>{
             const frames = await StackTrace.fromError(this)
-            return frames[stackline]
+            return frames.slice(2,-1)
         })()
         
 
     }
 
     static create(msg:string){
-        return new ErrorAssert(msg, 1)
+        return new ErrorAssert(msg, 2)
     }
 }
 
 
 
 export function assert(condition: boolean, errmsg: string) {
-    if (!condition) throw new ErrorAssert(errmsg, 1);
+    if (!condition) throw new ErrorAssert(errmsg, 2);
 }

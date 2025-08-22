@@ -1,8 +1,8 @@
 import type { NumericRange } from "@sveltejs/kit";
 import { assert, ErrorAssert } from "./error";
-import { Canvas, canvas } from "./main";
-import { FixedList } from "./resource";
+import { FixedList, Vec2 } from "./resource";
 import { render } from "svelte/server";
+import { canvas } from "./main";
 
 
 // export async function load_opengl(){ 
@@ -120,6 +120,19 @@ import { render } from "svelte/server";
 
 // }
 
+export class Canvas{
+    elm?:HTMLCanvasElement
+    height:number
+    width:number
+    context?: WebGL2RenderingContext
+
+    constructor(height:number, width:number){
+        this.width = width
+        this.height = height
+    }
+    
+}
+
 export class Color{
     r:number
     g:number
@@ -182,7 +195,7 @@ export function getGlContext(){
 }
 
 
-class ShaderShare{
+class Shader{
     vertattrloc:Map<string, number>
     program: WebGLProgram
     constructor(vertattrloc:Map<string, number>, program: WebGLProgram){
@@ -191,7 +204,11 @@ class ShaderShare{
     }
 }
 
-export class ShaderV0{
+interface IShaderInit{
+    init: (gl: WebGL2RenderingContext)=>Shader
+}
+
+export class ShaderV0 implements IShaderInit{
     vertshadersource = `#version 300 es
         in vec2 v_position;
         in vec3 v_color;
@@ -213,9 +230,7 @@ export class ShaderV0{
         }
     `
 
-    share:ShaderShare
-
-    constructor(gl: WebGL2RenderingContext){
+    init(gl: WebGL2RenderingContext){
         const vertshader = createShader(gl, gl.VERTEX_SHADER, this.vertshadersource)
         if( !vertshader){throw ErrorAssert.create("vertshader is null")}
         
@@ -239,8 +254,9 @@ export class ShaderV0{
         vertattrloc.set("position", attrpos)
         vertattrloc.set("color", attrcolor)
 
-        this.share = new ShaderShare(vertattrloc, program)
+        return new Shader(vertattrloc, program)
     }
+
 }
 
 
@@ -256,7 +272,7 @@ export class MeshV0{
     }
 }
 
-export class RenderElementShare{
+export class RenderElement{
     vbo_position:WebGLBuffer
     vbo_color:WebGLBuffer
     vbo_elm:WebGLBuffer
@@ -272,23 +288,16 @@ export class RenderElementShare{
     }
 }
 
-export function getShareRenderElement(renderElement:any){
-    const share = renderElement.share
-    console.log("share", share)
-    assert(share != undefined, "share does not exist ")
-    assert(share instanceof RenderElementShare, "share elemtn not of typew renderElementShare")
-    return share
+interface IRenderElementInit{
+    init:(gl: WebGL2RenderingContext, shader: Shader)=>RenderElement
 }
-
-export class RenderElementV0{
-    
+export class RenderElementV0 implements IRenderElementInit{
     mesh:MeshV0
-    share?:RenderElementShare
     constructor( mesh:MeshV0){
         this.mesh = mesh
     }
 
-    init(gl: WebGL2RenderingContext, shader: ShaderShare) {
+    init(gl: WebGL2RenderingContext, shader: Shader) {
         const vao = gl.createVertexArray();
         gl.bindVertexArray(vao);
     
@@ -323,7 +332,7 @@ export class RenderElementV0{
         gl.bindVertexArray(null);
     
         // ✅ store in your RenderElementShare
-        this.share = new RenderElementShare(
+        return new RenderElement(
             vbo_position,
             vbo_color,
             vbo_elm,
@@ -339,16 +348,17 @@ enum ShaderObjectVertexAttribute{
 
 export class RenderShaderGroup{
     pengine: RenderEngine
-    renderElms:FixedList<RenderElementShare> = new FixedList()
-    shader: ShaderShare
+    renderElms:FixedList<RenderElement> = new FixedList()
+    shader: Shader
     
-    constructor(pengine: RenderEngine, shader:ShaderShare){
-        this.shader = shader
+    constructor(pengine: RenderEngine, shader:IShaderInit){
+        this.shader = shader.init(pengine.gl)
         this.pengine = pengine
     }
 
-    addelm(elm: RenderElementShare){
-        this.renderElms.add(elm)
+    addelm(elm: IRenderElementInit){
+        this.renderElms.add(elm.init(this.pengine.gl, this.shader))
+        return this
     }
     
     render(){
@@ -357,11 +367,50 @@ export class RenderShaderGroup{
         gl.useProgram(this.shader.program)
 
         for(const elm of this.renderElms){
-            
-
-            gl.drawElements(gl.TRIANGLES,6, gl.UNSIGNED_SHORT,0)
-            
+            console.log(elm)
+            gl.bindVertexArray(elm.vao)
+            gl.drawElements(gl.TRIANGLES,elm.elemlength, gl.UNSIGNED_SHORT,0)
         }
+    }
+}
+export class Matrix3x3{
+    mat:Float32Array
+    constructor(mat: Float32Array){
+        this.mat = mat
+    }
+    static Zero(){
+        return new Matrix3x3(new Float32Array(Array(3*3).map(_=>0)))
+    }
+    static Indentity(){
+        return new Matrix3x3(new Float32Array([1,0,0, 0,1,0, 0,0,1]))
+    }
+}
+
+export class Transform{
+    position:Vec2
+    scale:Vec2 = Vec2.Zero()
+    rot:number = 0
+
+    mat: Matrix3x3 = Matrix3x3.Indentity()
+    constructor(position:Vec2){
+        this.position = position
+    }
+
+    calc_transformMatrix(){
+        this.mat.mat = new Float32Array([
+            this.scale.x*Math.cos(this.rot) , -this.scale.y*Math.sin(this.rot), this.position.x,
+            this.scale.x*Math.sin(this.rot), this.scale.y*Math.cos(this.rot),this.position.y,
+            0 , 0 ,1
+        ])
+    }
+}
+
+class Camera{
+    position: Vec2
+    viewsize: Vec2
+    constructor(position: Vec2, viewsize: Vec2){
+        this.position = position
+        this.viewsize = viewsize
     }
 }
 
@@ -370,7 +419,25 @@ export class RenderEngine{
 
     shadergroups: RenderShaderGroup[] = []
 
-    constructor(gl: WebGL2RenderingContext){
+    camera: Camera
+
+    constructor(gl: WebGL2RenderingContext, camera: Camera){
         this.gl = gl
+        this.camera = camera
+    }
+    addGroup(group:RenderShaderGroup){
+        this.shadergroups.push(group) 
+        return this
+    }
+
+    render(){
+        const gl = this.gl
+
+        for(const group of this.shadergroups){
+            gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
+            gl.clearColor(0.75, 0.75, 0.75, 1.0);  // light gray background
+            gl.clear(gl.COLOR_BUFFER_BIT); 
+            group.render()
+        }
     }
 }

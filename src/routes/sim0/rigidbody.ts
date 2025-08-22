@@ -21,15 +21,7 @@ export class RigidbodyCollisionMesh{
 
 export class Rigidbody{
    
-    constructor(position: Vec2, rotposition: number, density:number, colmesh: Float32Array){
-        this.position = position
-        this.rotposition = rotposition
-        this.density = density
-
-        this.colmesh = new RigidbodyCollisionMesh(colmesh.slice())  // vertex cloned
-
-        this.proc_colmesh()
-    }
+  
 
     static get_area(colmesh: RigidbodyCollisionMesh):{area:number, tareas:number[]}{
         const tareas = new Array(colmesh.mesh.length/2)
@@ -113,6 +105,17 @@ export class Rigidbody{
     //-----------------------------------------------------------------------------------------
     //-----------------------------------------------------------------------------------------
 
+      constructor(position: Vec2, rotposition: number, density:number, colmesh: Float32Array){
+        this.position = position
+        this.rotposition = rotposition
+        this.density = density
+
+        this.colmesh = new RigidbodyCollisionMesh(colmesh.slice())  // vertex cloned
+
+        this.proc_colmesh()
+        this.centrate_colmesh_cmass()
+    }
+
     proc_colmesh(){
         const {area, tareas} = Rigidbody.get_area(this.colmesh)
         const cmass = Rigidbody.get_centerofmass(this.colmesh, area, tareas)
@@ -124,7 +127,7 @@ export class Rigidbody{
         this.rotmass = rotmass * this.density
     }
     centrate_colmesh_cmass(){
-        if(!this.centermass ){throw new ErrorAssert("varialbes not defined")}
+        if(!this.centermass ){throw ErrorAssert.create("varialbes not defined")}
         
         this.colmesh.translatevec2(this.centermass?.mulscalar(-1))
     }

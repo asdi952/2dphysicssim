@@ -31,7 +31,7 @@ export class Signal{
         this.activated = true
         this.actions.forEach(action => action())
 
-        if(this.promiseresolve == undefined){throw new ErrorAssert("promise resolve not settup")}
+        if(this.promiseresolve == undefined){throw ErrorAssert.create("promise resolve not settup")}
         this.promiseresolve()
     }
 
@@ -122,7 +122,7 @@ export class FixedList<Type>{
     *[Symbol.iterator](){
         for(const elm of this.arr){
             if(elm.empty == false){
-                yield elm as Type
+                yield elm.data as Type
             }
         }
     }
