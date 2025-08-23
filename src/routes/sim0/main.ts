@@ -43,7 +43,7 @@ async function app(){
     if(!context){throw ErrorAssert.create(" cnavas context not able to be created")}
     canvas.context = context
 
-    const camera0 = new Camera(Vec2.Zero(), Vec2.Defined(1000,1000))
+    const camera0 = new Camera(new Transform2D(Vec2.Zero()))
     const rengine = new RenderEngine(canvas.context,camera0)
 
     const transform = new Transform2D(Vec2.Zero())
@@ -54,7 +54,7 @@ async function app(){
     const mat4 = Matrix4x4.FromMatrix3x3(propmat)
     console.log(mat4)
     const ruser0 = new RenderElementUser(mat4)
-    const ruser1 = new RenderElementUser(Matrix4x4.Indentity())
+    const ruser1 = new RenderElementUser(Matrix4x4.Identity())
 
     const shadergroup0 = new RenderShaderGroup(rengine, new ShaderV0())
         .addelm(new RenderElementV0(cart0mesh, ruser0))
@@ -67,6 +67,7 @@ async function app(){
     setInterval(()=>{
         transform.rot += 2 * 0.01
         ruser0.propmat = Matrix4x4.FromMatrix3x3(getpropmat(transform))
+        camera0.transform.position.x += 1 * 0.01
         rengine.render()
 
     },10)

@@ -3,7 +3,7 @@ import { assert, ErrorAssert } from "./error";
 import { FixedList, Vec2 } from "./resource";
 import { render } from "svelte/server";
 import { canvas } from "./main";
-import { Matrix4x4, Transform2D } from "./primitives";
+import { getviewmat, Matrix3x3, Matrix4x4, orthographic, Transform2D } from "./primitives";
 
 
 export class Canvas{
@@ -281,17 +281,17 @@ export class RenderShaderGroup{
     
     render(){
         const gl = this.pengine.gl
-
         gl.useProgram(this.shader.program)
-        // glUniformMatrix4fv(uMVPLoc, 1, GL_FALSE, glm::value_ptr(MVP));
+
         const mvpmatloc = this.shader.uniformloc.get("mvpmat")
         if(mvpmatloc == undefined){throw ErrorAssert.create("mvpmat does exist in shader uniform")}
         
-        // const mat = Matrix4x4.Indentity()
-
-        
         for(const elm of this.renderElms){
-            gl.uniformMatrix4fv(mvpmatloc,false, elm.user.propmat.mat)
+            // const mpv = this.pengine.camera.viewmat.multiply(elm.user.propmat)
+            // const mpv = elm.user.propmat
+            const mpv = this.pengine.projmat.multiply(elm.user.propmat)
+
+            gl.uniformMatrix4fv(mvpmatloc,false, mpv.mat)
 
             gl.bindVertexArray(elm.vao)
             gl.drawElements(gl.TRIANGLES,elm.elemlength, gl.UNSIGNED_SHORT,0)
@@ -309,12 +309,18 @@ export class RenderShaderGroup{
 
 
 export class Camera{
-    position: Vec2
-    viewsize: Vec2
-    constructor(position: Vec2, viewsize: Vec2){
-        this.position = position
-        this.viewsize = viewsize
+    transform: Transform2D
+    viewmat:Matrix4x4 = Matrix4x4.Identity()
+
+    constructor(transform: Transform2D){
+        this.transform = transform
     }
+
+    calc_viewmatrix(){
+        this.viewmat = Matrix4x4.FromMatrix3x3(new Matrix3x3(getviewmat(this.transform))) 
+    }
+
+
 }
 
 export class RenderEngine{
@@ -323,10 +329,13 @@ export class RenderEngine{
     shadergroups: RenderShaderGroup[] = []
 
     camera: Camera
+    projmat: Matrix4x4
 
     constructor(gl: WebGL2RenderingContext, camera: Camera){
         this.gl = gl
         this.camera = camera
+        // this.projmat = orthographic(0,1000,0,1000,1,100)
+        this.projmat = orthographic(0, 100, 0, 100, -1, 1)
     }
     addGroup(group:RenderShaderGroup){
         this.shadergroups.push(group) 
@@ -335,6 +344,8 @@ export class RenderEngine{
 
     render(){
         const gl = this.gl
+
+        this.camera.calc_viewmatrix()
 
         for(const group of this.shadergroups){
             gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
