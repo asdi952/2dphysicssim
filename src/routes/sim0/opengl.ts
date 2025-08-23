@@ -3,122 +3,8 @@ import { assert, ErrorAssert } from "./error";
 import { FixedList, Vec2 } from "./resource";
 import { render } from "svelte/server";
 import { canvas } from "./main";
+import { Matrix4x4, Transform2D } from "./primitives";
 
-
-// export async function load_opengl(){ 
-//     const gl = canvas.elm?.getContext("webgl2")
-//     if(!gl){console.error("Fail to create context");return}
-
-//     const vertexShaderSource = `#version 300 es
-//         in vec2 a_position;
-//         void main() {
-//             gl_Position = vec4(a_position, 0.0, 1.0);
-//         }
-//     `
-
-//     // Fragment shader source
-//     const fragmentShaderSource = `#version 300 es
-//         precision mediump float;
-//         out vec4 outColor;
-//         void main() {
-//             outColor = vec4(1.0, 0, 0, 1.0); // Blue color
-//         }
-//     `
-
-//     function createShader(type:GLenum, source:string) {
-//         if(!gl)return
-
-//         const shader = gl.createShader(type)!
-//         gl.shaderSource(shader, source);
-//         gl.compileShader(shader);
-//         if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-//           console.error("Shader compile failed: ", gl.getShaderInfoLog(shader));
-//           gl.deleteShader(shader);
-//           return null;
-//         }
-//         return shader;
-//     }
-
-//     function createProgram(vertexShader:WebGLShader, fragmentShader:WebGLShader) {
-//         if(!gl) return
-//         const program = gl.createProgram();
-//         gl.attachShader(program, vertexShader);
-//         gl.attachShader(program, fragmentShader);
-//         gl.linkProgram(program);
-//         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-//             console.error("Program link failed: ", gl.getProgramInfoLog(program));
-//             gl.deleteProgram(program);
-//             return null;
-//         }
-//         return program;
-//     }
-
-//     // Create shaders and program
-//     const vertexShader = createShader(gl.VERTEX_SHADER, vertexShaderSource);
-//     const fragmentShader = createShader( gl.FRAGMENT_SHADER, fragmentShaderSource);
-//     if(!(fragmentShader && vertexShader)) return
-
-//     const program = createProgram(vertexShader, fragmentShader);
-//     if(!program)return
-
-//     // Look up the location of the attribute
-    
-//     //--------------------------------------------------------------------------------
-
-//     const vao = gl.createVertexArray()
-//     gl.bindVertexArray(vao)
-
-//     const positions = new Float32Array([
-//     -0.5, -0.5,  
-//     0.5, -0.5,  
-//     0.5,  0.5,
-//     -0.5,  0.5,  
-//     ]);
-
-//     const positionBuffer = gl.createBuffer();
-//     gl.bindBuffer(gl.ARRAY_BUFFER, positionBuffer);
-//     gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
-
-//     const positionAttributeLocation = gl.getAttribLocation(program, "a_position");
-//     gl.vertexAttribPointer(
-//         positionAttributeLocation,
-//         2,          // size (2 components per iteration)
-//         gl.FLOAT,   // type
-//         false,      // normalize
-//         0,          // stride (0 = move forward size * sizeof(type) each iteration)
-//         0           // offset
-//     );
-//     gl.enableVertexAttribArray(positionAttributeLocation);
-
-//     const elemindex = new Uint16Array([
-//         0,1,2,
-//         0,2,3,
-//     ])
-
-//     const elementBuffer = gl.createBuffer()
-//     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, elementBuffer)
-//     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, elemindex, gl.STATIC_DRAW)
-
-
-//     gl.bindVertexArray(null)
-
-//     //--------------------------------------------------------------------------------
-
-//     function draw(program:WebGLProgram){
-//         if(!gl)return
-
-//         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
-//         gl.clearColor(0.75, 0.75, 0.75, 1.0);  // light gray background
-//         gl.clear(gl.COLOR_BUFFER_BIT);        
-
-//         gl.useProgram(program);
-//         gl.bindVertexArray(vao)
-
-//         gl.drawElements(gl.TRIANGLES,6, gl.UNSIGNED_SHORT,0);
-//     }
-//     draw(program)
-
-// }
 
 export class Canvas{
     elm?:HTMLCanvasElement
@@ -197,10 +83,22 @@ export function getGlContext(){
 
 class Shader{
     vertattrloc:Map<string, number>
+    uniformloc:Map<string, WebGLUniformLocation>
+
     program: WebGLProgram
-    constructor(vertattrloc:Map<string, number>, program: WebGLProgram){
+    constructor(gl: WebGL2RenderingContext,vertattrloc:Map<string, number>, uniform_names:Set<string>, program: WebGLProgram){
         this.program = program
         this.vertattrloc = vertattrloc
+        this.uniformloc = new Map()
+
+        gl.useProgram(program)
+        for(const uname of uniform_names){
+            const loc = gl.getUniformLocation(program, uname)
+            if(loc == null){throw ErrorAssert.create(`a uniform shader "${uname}" doesnt exist in shader program`)}
+
+            this.uniformloc.set(uname, loc)
+        }
+        
     }
 }
 
@@ -214,8 +112,10 @@ export class ShaderV0 implements IShaderInit{
         in vec3 v_color;
         out vec3 f_color;
 
+        uniform mat4 mvpmat;
+
         void main() {
-            gl_Position = vec4(v_position, 0.0, 1.0);
+            gl_Position = mvpmat * vec4(v_position, 0.0, 1.0);
             f_color = v_color;
         }
     `
@@ -250,11 +150,16 @@ export class ShaderV0 implements IShaderInit{
         const attrcolor = gl.getAttribLocation(program, "v_color")
         assert(attrcolor != -1, "")
 
+
+
         const vertattrloc = new Map<string, number>
         vertattrloc.set("position", attrpos)
         vertattrloc.set("color", attrcolor)
+        
+        const uniform_names = new Set<string>
+        uniform_names.add("mvpmat" )
 
-        return new Shader(vertattrloc, program)
+        return new Shader(gl, vertattrloc, uniform_names, program)
     }
 
 }
@@ -272,6 +177,13 @@ export class MeshV0{
     }
 }
 
+export class RenderElementUser{
+    propmat: Matrix4x4 
+    constructor(propmat: Matrix4x4 ){
+        this.propmat = propmat
+    }
+}
+
 export class RenderElement{
     vbo_position:WebGLBuffer
     vbo_color:WebGLBuffer
@@ -279,12 +191,15 @@ export class RenderElement{
     vao: WebGLVertexArrayObject
     elemlength:number
 
-    constructor( vbo_position:WebGLBuffer, vbo_color:WebGLBuffer ,vbo_elm:WebGLBuffer, vao: WebGLVertexArrayObject, elemlength:number){
+    user: RenderElementUser
+
+    constructor( vbo_position:WebGLBuffer, vbo_color:WebGLBuffer ,vbo_elm:WebGLBuffer, vao: WebGLVertexArrayObject, elemlength:number, user: RenderElementUser){
         this.vbo_position = vbo_position;
         this.vbo_color = vbo_color;
         this.vbo_elm = vbo_elm;
         this.vao = vao;
         this.elemlength = elemlength;
+        this.user = user
     }
 }
 
@@ -293,8 +208,10 @@ interface IRenderElementInit{
 }
 export class RenderElementV0 implements IRenderElementInit{
     mesh:MeshV0
-    constructor( mesh:MeshV0){
+    user: RenderElementUser
+    constructor( mesh:MeshV0, user: RenderElementUser){
         this.mesh = mesh
+        this.user = user
     }
 
     init(gl: WebGL2RenderingContext, shader: Shader) {
@@ -337,7 +254,8 @@ export class RenderElementV0 implements IRenderElementInit{
             vbo_color,
             vbo_elm,
             vao,
-            elemlength
+            elemlength,
+            this.user
         );
     }
 }
@@ -365,47 +283,32 @@ export class RenderShaderGroup{
         const gl = this.pengine.gl
 
         gl.useProgram(this.shader.program)
+        // glUniformMatrix4fv(uMVPLoc, 1, GL_FALSE, glm::value_ptr(MVP));
+        const mvpmatloc = this.shader.uniformloc.get("mvpmat")
+        if(mvpmatloc == undefined){throw ErrorAssert.create("mvpmat does exist in shader uniform")}
+        
+        // const mat = Matrix4x4.Indentity()
 
+        
         for(const elm of this.renderElms){
-            console.log(elm)
+            gl.uniformMatrix4fv(mvpmatloc,false, elm.user.propmat.mat)
+
             gl.bindVertexArray(elm.vao)
             gl.drawElements(gl.TRIANGLES,elm.elemlength, gl.UNSIGNED_SHORT,0)
         }
     }
 }
-export class Matrix3x3{
-    mat:Float32Array
-    constructor(mat: Float32Array){
-        this.mat = mat
-    }
-    static Zero(){
-        return new Matrix3x3(new Float32Array(Array(3*3).map(_=>0)))
-    }
-    static Indentity(){
-        return new Matrix3x3(new Float32Array([1,0,0, 0,1,0, 0,0,1]))
-    }
-}
 
-export class Transform{
-    position:Vec2
-    scale:Vec2 = Vec2.Zero()
-    rot:number = 0
 
-    mat: Matrix3x3 = Matrix3x3.Indentity()
-    constructor(position:Vec2){
-        this.position = position
-    }
 
-    calc_transformMatrix(){
-        this.mat.mat = new Float32Array([
-            this.scale.x*Math.cos(this.rot) , -this.scale.y*Math.sin(this.rot), this.position.x,
-            this.scale.x*Math.sin(this.rot), this.scale.y*Math.cos(this.rot),this.position.y,
-            0 , 0 ,1
-        ])
-    }
-}
 
-class Camera{
+
+
+
+
+
+
+export class Camera{
     position: Vec2
     viewsize: Vec2
     constructor(position: Vec2, viewsize: Vec2){

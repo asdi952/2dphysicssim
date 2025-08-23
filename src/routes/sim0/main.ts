@@ -1,5 +1,6 @@
 import { assert, ErrorAssert } from "./error"
-import { Canvas, Color, createElmIndex, createVertexColor, MeshV0, RenderElementV0, RenderEngine, RenderShaderGroup, ShaderV0 } from "./opengl"
+import { Camera, Canvas, Color, createElmIndex, createVertexColor, MeshV0, RenderElementUser, RenderElementV0, RenderEngine, RenderShaderGroup, ShaderV0 } from "./opengl"
+import { getpropmat, Matrix4x4, Transform2D } from "./primitives"
 import { delay, Signal, Vec2 } from "./resource"
 import { Rigidbody } from "./rigidbody"
 
@@ -10,7 +11,6 @@ export const canvas = new Canvas(800,900)
 export const signal_canvasloaded = new Signal()
 
 async function app(){
-    // const s_canvasisloaded = signal_canvasloaded.subscribe(()=>{ load_opengl()})
     const s_canvasisloaded = signal_canvasloaded.wait()
     
     const cart0vertex = new Float32Array([
@@ -21,7 +21,6 @@ async function app(){
     ])
     
     const cart0rigi = new Rigidbody(Vec2.Zero(), 0, 1, cart0vertex)
-    console.log(cart0rigi.colmesh.mesh)
 
     const  cart0mesh = new MeshV0(
         cart0rigi.colmesh.mesh, 
@@ -44,14 +43,33 @@ async function app(){
     if(!context){throw ErrorAssert.create(" cnavas context not able to be created")}
     canvas.context = context
 
-    const rengine = new RenderEngine(canvas.context)
+    const camera0 = new Camera(Vec2.Zero(), Vec2.Defined(1000,1000))
+    const rengine = new RenderEngine(canvas.context,camera0)
+
+    const transform = new Transform2D(Vec2.Zero())
+    transform.scale = Vec2.Defined(0.1,0.1)
+
+    const propmat = getpropmat(transform)
+    console.log(propmat)
+    const mat4 = Matrix4x4.FromMatrix3x3(propmat)
+    console.log(mat4)
+    const ruser0 = new RenderElementUser(mat4)
+    const ruser1 = new RenderElementUser(Matrix4x4.Indentity())
 
     const shadergroup0 = new RenderShaderGroup(rengine, new ShaderV0())
-        .addelm(new RenderElementV0(cart0mesh))
-        .addelm(new RenderElementV0(square))
+        .addelm(new RenderElementV0(cart0mesh, ruser0))
+        // .addelm(new RenderElementV0(square, ruser1))
     
     rengine.addGroup(shadergroup0)
     rengine.render()
+    let angle = 0
+
+    setInterval(()=>{
+        transform.rot += 2 * 0.01
+        ruser0.propmat = Matrix4x4.FromMatrix3x3(getpropmat(transform))
+        rengine.render()
+
+    },10)
 }
 
 export async function main(){
