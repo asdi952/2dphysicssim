@@ -178,10 +178,7 @@ export class MeshV0{
 }
 
 export class RenderElementUser{
-    propmat: Matrix4x4 
-    constructor(propmat: Matrix4x4 ){
-        this.propmat = propmat
-    }
+    propmat: Matrix4x4 = Matrix4x4.Identity()
 }
 
 export class RenderElement{
@@ -287,11 +284,11 @@ export class RenderShaderGroup{
         if(mvpmatloc == undefined){throw ErrorAssert.create("mvpmat does exist in shader uniform")}
         
         for(const elm of this.renderElms){
-            // const mpv = this.pengine.camera.viewmat.multiply(elm.user.propmat)
+            const mpv = this.pengine.projmat.multiply(this.pengine.camera.viewmat).multiply(elm.user.propmat)
             // const mpv = elm.user.propmat
-            const mpv = this.pengine.projmat.multiply(elm.user.propmat)
+            // const mpv = this.pengine.projmat.multiply(elm.user.propmat)
 
-            gl.uniformMatrix4fv(mvpmatloc,false, mpv.mat)
+            gl.uniformMatrix4fv(mvpmatloc,true, mpv.mat)
 
             gl.bindVertexArray(elm.vao)
             gl.drawElements(gl.TRIANGLES,elm.elemlength, gl.UNSIGNED_SHORT,0)
@@ -317,7 +314,7 @@ export class Camera{
     }
 
     calc_viewmatrix(){
-        this.viewmat = Matrix4x4.FromMatrix3x3(new Matrix3x3(getviewmat(this.transform))) 
+        this.viewmat = getviewmat(this.transform)
     }
 
 
@@ -335,7 +332,8 @@ export class RenderEngine{
         this.gl = gl
         this.camera = camera
         // this.projmat = orthographic(0,1000,0,1000,1,100)
-        this.projmat = orthographic(0, 100, 0, 100, -1, 1)
+        // this.projmat = orthographic(-100, 100, -100, 100, -1, 1)
+        this.projmat = Matrix4x4.Identity()
     }
     addGroup(group:RenderShaderGroup){
         this.shadergroups.push(group) 

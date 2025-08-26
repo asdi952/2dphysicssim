@@ -75,6 +75,11 @@ export class Vec2{
         vec2.y *= value
         return vec2
     }
+    mulscalar_s(value: number): Vec2{
+        this.x *= value
+        this.y *= value
+        return this
+    }
 
 }
 class FixedListNode<Type>{

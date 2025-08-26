@@ -49,12 +49,8 @@ async function app(){
     const transform = new Transform2D(Vec2.Zero())
     transform.scale = Vec2.Defined(0.1,0.1)
 
-    const propmat = getpropmat(transform)
-    console.log(propmat)
-    const mat4 = Matrix4x4.FromMatrix3x3(propmat)
-    console.log(mat4)
-    const ruser0 = new RenderElementUser(mat4)
-    const ruser1 = new RenderElementUser(Matrix4x4.Identity())
+    const ruser0 = new RenderElementUser()
+    const ruser1 = new RenderElementUser()
 
     const shadergroup0 = new RenderShaderGroup(rengine, new ShaderV0())
         .addelm(new RenderElementV0(cart0mesh, ruser0))
@@ -65,13 +61,27 @@ async function app(){
     let angle = 0
 
     setInterval(()=>{
-        transform.rot += 2 * 0.01
-        ruser0.propmat = Matrix4x4.FromMatrix3x3(getpropmat(transform))
-        camera0.transform.position.x += 1 * 0.01
+        transform.rot += 3 * 0.01
+        transform.position = Vec2.Defined(Math.cos(angle), Math.sin(angle)).mulscalar_s(0.7)
+        angle += 2*0.01
+        // transform.scale.mulscalar_s(1 - 0.2 * 0.01)
+        // console.log(transform.scale.x, transform.scale.y)
+        ruser0.propmat = getpropmat(transform)
+        // camera0.transform.position.x += 0.1 * 0.01
         rengine.render()
 
     },10)
+
+    buttons[0].func = ()=>{
+        transform.scale = Vec2.Defined(0.1,0.1)
+        angle = 0
+    }
 }
+
+const defaultbuttonfunc = ()=>{}
+export let buttons = [ "restart"].map(b=>{return {name:b, func:defaultbuttonfunc}})
+
+
 
 export async function main(){
     try{

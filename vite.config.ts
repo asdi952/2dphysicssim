@@ -16,5 +16,8 @@ export default defineConfig({
 	build: {
 		sourcemap: true, // enable sourcemaps in dev
 		minify: false
-	}
+	},
+	server: {
+		// hmr: false
+	},
 });

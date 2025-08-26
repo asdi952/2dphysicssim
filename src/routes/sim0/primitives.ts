@@ -81,17 +81,51 @@ export class Transform2D{
 
 }
 
-export function getpropmat(tranform: Transform2D){
-    // ⎡sx⋅cos(rot)  -sy⋅sin(rot)  px⎤
-    // ⎢sx⋅sin(rot)  sy⋅cos(rot)   py⎥
-    // ⎣     0            0       1 ⎦
-    const t = tranform
-    return new Matrix3x3(new Float32Array([
-        t.scale.x*Math.cos(t.rot), -t.scale.y*Math.sin(t.rot), t.position.x,
-        t.scale.x*Math.sin(t.rot), t.scale.y*Math.cos(t.rot), t.position.y,
-        0, 0, 1
-    ]))
+export function getpropmat(transform: Transform2D) {
+    const c = Math.cos(transform.rot);
+    const s = Math.sin(transform.rot);
 
+    // const s = 1
+    const q3 = Math.sin(transform.rot/2)
+    const qr = Math.cos(transform.rot/2)
+    const sx = transform.scale.x;
+    const sy = transform.scale.y;
+    const sz = 1;
+    const px = transform.position.x;
+    const py = transform.position.y;
+    const pz = 0
+
+    return new Matrix4x4(new Float32Array([
+        sx * c, -sy * s, 0, px,
+        sx * s,  sy * c, 0, py,
+        0,       0,      1, 0,
+        0,       0,      0, 1
+    ]));
+    // return new Matrix4x4(new Float32Array([
+    //     s*sx*(1 - 2*q3**2), -2*q3*qr*s*sx, 0, px*s*sx*(1 - 2*q3**2) - 2*py*q3*qr*s*sx,
+    //     2*q3*qr*s*sy, s*sy*(1 - 2*q3**2), 0, 2*px*q3*qr*s*sy + py*s*sy*(1 - 2*q3**2),
+    //     0, 0, s*sz, pz*s*sz, 
+    //     0, 0, 0, 1,
+    // ]))
+    // return new Matrix4x4(new Float32Array([
+    //     s*sx*(1 - 2*q3**2), -2*q3*qr*s*sy,     0, px,
+    //     2*q3*qr*s*sx,       s*sy*(1 - 2*q3**2),0, py,
+    //     0,                  0,                 s*sz, pz,
+    //     0,                  0,                 0,    1,
+    // ]));
+    // return new Matrix4x4(new Float32Array([
+    //     s*sx*(1 - 2*q3**2), -2*q3*qr*s*sy,     0, px,
+    //     2*q3*qr*s*sx,       s*sy*(1 - 2*q3**2),0, py,
+    //     0,                  0,                 s*sz, pz,
+    //     0,                  0,                 0,    1,
+    // ]));
+    // return new Matrix4x4(new Float32Array([
+    //     1,0,0,px,
+    //     1,1,0,py,
+    //     0,0,1,0,
+    //     0,0,0,1,
+    // ]));
+    
 }
 // export function getviewmat(tranform: Transform2D){
 //     // ⎡sx⋅cos(rot)  -sx⋅sin(rot)  px⋅sx⋅cos(rot) - py⋅sx⋅sin(rot)⎤
@@ -106,20 +140,23 @@ export function getpropmat(tranform: Transform2D){
 
 // }
 
+
+
 export function getviewmat(transform: Transform2D) {
-    const c = Math.cos(-transform.rot)
-    const s = Math.sin(-transform.rot)
+    const c = Math.cos(-transform.rot);
+    const s = Math.sin(-transform.rot);
 
-    const sx = 1.0 / transform.scale.x
-    const sy = 1.0 / transform.scale.y
-    const tx = -transform.position.x
-    const ty = -transform.position.y
+    const sx = 1.0 / transform.scale.x;
+    const sy = 1.0 / transform.scale.y;
+    const tx = -transform.position.x;
+    const ty = -transform.position.y;
 
-    return new Float32Array([
-        c * sx, -s * sy, c*tx - s*ty,
-        s * sx,  c * sy, s*tx + c*ty,
-        0, 0, 1
-    ])
+    return new Matrix4x4(new Float32Array([
+        c * sx, -s * sy, 0, c * tx - s * ty,
+        s * sx,  c * sy, 0, s * tx + c * ty,
+        0,       0,      1, 0,
+        0,       0,      0, 1
+    ]));
 }
 
 export function orthographic(left: number, right: number, bottom: number, top: number, near: number, far: number): Matrix4x4 {

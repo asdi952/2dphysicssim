@@ -1,11 +1,14 @@
 <script>
     import { onMount } from "svelte";
-	import { canvas, main, signal_canvasloaded } from "./main";
+	import { buttons, canvas, main, signal_canvasloaded } from "./main";
+    import { delay } from "./resource";
 
-	onMount(()=>{
+	onMount(async ()=>{
 		signal_canvasloaded.activate()
+		console.log()
 	})
-</script>
+	
+</script> 
 
 
 
@@ -16,11 +19,11 @@
 	></canvas>
 	<div class="overflow-y-auto overflow-x-clip pr-2" style="height:{canvas.height}px;">
 		<div class="flex flex-col  gap-2 h-auto w-[100px] bg-gray-600 p-2  " >
-			{#each Array(120) as _, i}
-			<button class="w-full h-full bg-blue-400 hover:bg-blue-500 active:bg-blue-600">restart {i + 1}</button>
+			{#each buttons as b, i}
+			<button class="w-full h-full bg-blue-400 hover:bg-blue-500 active:bg-blue-600" onclick={()=>{b.func()}}>{b.name}</button>
 			{/each}
-			<button class="w-full h-full bg-blue-400 hover:bg-blue-500 active:bg-blue-600 mr-2">restart</button>
-			<button class="w-full h-full bg-blue-400 hover:bg-blue-500 active:bg-blue-600">restart</button>
+			<!-- <button class="w-full h-full bg-blue-400 hover:bg-blue-500 active:bg-blue-600 mr-2">restart</button> -->
+			<!-- <button class="w-full h-full bg-blue-400 hover:bg-blue-500 active:bg-blue-600">restart</button> -->
 		</div>
 	</div>
 </div>
